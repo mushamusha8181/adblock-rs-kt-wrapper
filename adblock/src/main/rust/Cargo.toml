@@ -7,7 +7,7 @@ edition = "2021"
 crate-type = ["cdylib"]
 
 [dependencies]
-adblock = { version = "0.13.7", default-features = false, features = [
+adblock = { version = "0.14.0", default-features = false, features = [
   "embedded-domain-resolver",
 ] }
 jni = "0.21"
