@@ -1,0 +1,75 @@
+name: Build AAR
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-aar:
+    name: Build release AAR (no publish)
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_NDK_VERSION: '29.0.14206865'
+      CARGO_NDK_VERSION: '4.1.2'
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: 21
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install Android platform + NDK
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-37" \
+            "ndk;${{ env.ANDROID_NDK_VERSION }}"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/${{ env.ANDROID_NDK_VERSION }}" >> $GITHUB_ENV
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+
+      - name: Point Gradle at the SDK (helps the Rust build task find the NDK)
+        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+
+      - name: Set up Rust + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk@${{ env.CARGO_NDK_VERSION }} --locked
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release AAR
+        run: ./gradlew :adblock:assembleRelease -PrebuildRust=true --no-configuration-cache
+
+      - name: Show built AAR
+        run: ls -lh adblock/build/outputs/aar/
+
+      - name: Upload AAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: adblock-release-aar
+          path: adblock/build/outputs/aar/*.aar
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload updated Cargo.lock (adblock 0.13.7)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock-updated
+          path: adblock/src/main/rust/Cargo.lock
+          if-no-files-found: warn
+          retention-days: 14
